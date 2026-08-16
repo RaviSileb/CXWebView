@@ -15,8 +15,8 @@ A lightweight Android WebView browser focused on privately browsing media pages 
 
 ## Version
 
-- Current release: 1.0.2
-- Release tag: v1.0.2
+- Current release: 1.0.3
+- Release tag: v1.0.3
 
 ## Build
 
@@ -38,4 +38,4 @@ The signed release APK is produced at:
 app/build/outputs/apk/release/app-release.apk
 ```
 
-The packaged artifact is named `CXWebView-v1.0.2.apk` for release and backup distribution.
+The packaged artifact is named `CXWebView-v1.0.3.apk` for release and backup distribution.

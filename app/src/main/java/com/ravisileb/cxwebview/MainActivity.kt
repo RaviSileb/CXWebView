@@ -35,18 +35,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var browserContainer: FrameLayout
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var tabBar: LinearLayout
+    private lateinit var actionBar: LinearLayout
     private lateinit var switchButton: MaterialButton
+    private lateinit var backButton: MaterialButton
+    private lateinit var powerButton: MaterialButton
+    private lateinit var closeButton: MaterialButton
     private lateinit var webView: WebView
     private lateinit var captureManager: CaptureManager
     private lateinit var rotationController: DisplayRotationController
     private val uiHandler = Handler(Looper.getMainLooper())
     private val hideUiRunnable = Runnable { hideSystemUi() }
     private val tabButtons = mutableListOf<Button>()
-    private val tabUrls = listOf(
-        "https://www.xvideos.com",
-        "https://www.google.com",
-        "https://m.youtube.com"
-    )
+    private val tabUrls = mutableListOf<String>()
     private var selectedTabIndex = 0
     private var customView: View? = null
 
@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         rotationController = DisplayRotationController(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+        tabUrls.clear()
+        repeat(3) { tabUrls.add(DEFAULT_TAB_URL) }
         setupUi()
         captureManager = CaptureManager(this, projectionLauncher)
         configureWebView()
@@ -151,19 +153,48 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        tabUrls.forEachIndexed { index, url ->
-            val tabButton = MaterialButton(this).apply {
-                text = "tab ${index + 1}"
-                isAllCaps = false
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.argb(150, 30, 30, 30))
-                setOnClickListener { selectTab(index) }
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    marginEnd = dp(8)
-                }
+        rebuildTabBar()
+
+        actionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.BOTTOM
             }
-            tabButtons.add(tabButton)
-            tabBar.addView(tabButton)
+        }
+
+        backButton = MaterialButton(this).apply {
+            text = "zpet"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(180, 70, 70, 70))
+            setOnClickListener {
+                if (webView.canGoBack()) webView.goBack()
+                scheduleHideSystemUi()
+            }
+        }
+
+        powerButton = MaterialButton(this).apply {
+            text = "Power"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(200, 180, 40, 40))
+            setOnClickListener {
+                finishAffinity()
+                moveTaskToBack(true)
+            }
+        }
+
+        closeButton = MaterialButton(this).apply {
+            text = "Close"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(200, 120, 80, 20))
+            setOnClickListener { closeCurrentTabAndOpenNew() }
         }
 
         switchButton = MaterialButton(this).apply {
@@ -175,18 +206,16 @@ class MainActivity : AppCompatActivity() {
                 requestedOrientation = rotationController.nextOrientation()
                 scheduleHideSystemUi()
             }
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.BOTTOM or Gravity.END
-                setMargins(dp(16), dp(16), dp(16), dp(16))
-            }
         }
+
+        actionBar.addView(backButton)
+        actionBar.addView(powerButton)
+        actionBar.addView(closeButton)
+        actionBar.addView(switchButton)
 
         browserContainer.addView(webView)
         browserContainer.addView(tabBar)
-        browserContainer.addView(switchButton)
+        browserContainer.addView(actionBar)
 
         setContentView(browserContainer)
         addContentView(
@@ -201,11 +230,51 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = Color.BLACK
     }
 
-    private fun selectTab(index: Int) {
-        selectedTabIndex = index
+    private fun rebuildTabBar() {
+        tabButtons.clear()
+        tabBar.removeAllViews()
+
+        tabUrls.forEachIndexed { index, _ ->
+            val tabButton = MaterialButton(this).apply {
+                text = "tab ${index + 1}"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.argb(150, 30, 30, 30))
+                setOnClickListener { selectTab(index) }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            tabButtons.add(tabButton)
+            tabBar.addView(tabButton)
+        }
+
         updateTabSelection()
-        webView.loadUrl(tabUrls[index])
+    }
+
+    private fun selectTab(index: Int) {
+        if (tabUrls.isEmpty()) {
+            tabUrls.add(DEFAULT_TAB_URL)
+        }
+        selectedTabIndex = index.coerceIn(0, tabUrls.lastIndex)
+        updateTabSelection()
+        webView.loadUrl(tabUrls[selectedTabIndex])
         scheduleHideSystemUi()
+    }
+
+    private fun closeCurrentTabAndOpenNew() {
+        if (tabUrls.size == 1) {
+            tabUrls[0] = DEFAULT_TAB_URL
+            rebuildTabBar()
+            selectTab(0)
+            return
+        }
+
+        tabUrls.removeAt(selectedTabIndex)
+        tabUrls.add(DEFAULT_TAB_URL)
+        selectedTabIndex = tabUrls.lastIndex
+        rebuildTabBar()
+        selectTab(selectedTabIndex)
     }
 
     private fun updateTabSelection() {
@@ -277,6 +346,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val DEFAULT_TAB_URL = "https://www.xvideos.com"
         private const val MOBILE_UA = "Mozilla/5.0 (Linux; Android 14; Mobile; rv:128.0) Gecko/128.0 Firefox/128.0"
     }
 }
