@@ -2,7 +2,13 @@ package com.ravisileb.cxwebview
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -12,19 +18,36 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
+import com.google.android.material.button.MaterialButton
 import com.ravisileb.cxwebview.capture.CaptureManager
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var browserContainer: FrameLayout
     private lateinit var fullscreenContainer: FrameLayout
+    private lateinit var tabBar: LinearLayout
+    private lateinit var switchButton: MaterialButton
     private lateinit var webView: WebView
     private lateinit var captureManager: CaptureManager
+    private lateinit var rotationController: DisplayRotationController
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val hideUiRunnable = Runnable { hideSystemUi() }
+    private val tabButtons = mutableListOf<Button>()
+    private val tabUrls = listOf(
+        "https://www.xvideos.com",
+        "https://www.google.com",
+        "https://m.youtube.com"
+    )
+    private var selectedTabIndex = 0
     private var customView: View? = null
 
     private val projectionLauncher: ActivityResultLauncher<Intent> =
@@ -34,10 +57,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        rotationController = DisplayRotationController(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         setupUi()
         captureManager = CaptureManager(this, projectionLauncher)
         configureWebView()
-        webView.loadUrl("https://www.xvideos.com")
+        selectTab(0)
+        hideSystemUi()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -71,7 +96,7 @@ class MainActivity : AppCompatActivity() {
                 fullscreenContainer.addView(view)
                 fullscreenContainer.isVisible = true
                 webView.isVisible = false
-                enterImmersiveMode()
+                hideSystemUi()
             }
 
             override fun onHideCustomView() {
@@ -79,7 +104,7 @@ class MainActivity : AppCompatActivity() {
                 customView = null
                 fullscreenContainer.isVisible = false
                 webView.isVisible = true
-                exitImmersiveMode()
+                hideSystemUi()
             }
 
             override fun onCreateWindow(
@@ -99,27 +124,111 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(android.graphics.Color.BLACK)
+            setBackgroundColor(Color.BLACK)
         }
+
         fullscreenContainer = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             isVisible = false
-            setBackgroundColor(android.graphics.Color.BLACK)
+            setBackgroundColor(Color.BLACK)
         }
 
         webView = WebView(this)
+
+        tabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.argb(180, 0, 0, 0))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(52)
+            ).apply {
+                gravity = Gravity.TOP
+            }
+        }
+
+        tabUrls.forEachIndexed { index, url ->
+            val tabButton = MaterialButton(this).apply {
+                text = "tab ${index + 1}"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.argb(150, 30, 30, 30))
+                setOnClickListener { selectTab(index) }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            tabButtons.add(tabButton)
+            tabBar.addView(tabButton)
+        }
+
+        switchButton = MaterialButton(this).apply {
+            text = "switch"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(200, 32, 72, 200))
+            setOnClickListener {
+                requestedOrientation = rotationController.nextOrientation()
+                scheduleHideSystemUi()
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                setMargins(dp(16), dp(16), dp(16), dp(16))
+            }
+        }
+
         browserContainer.addView(webView)
+        browserContainer.addView(tabBar)
+        browserContainer.addView(switchButton)
+
         setContentView(browserContainer)
-        addContentView(fullscreenContainer, ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        addContentView(
+            fullscreenContainer,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
     }
 
-    private fun enterImmersiveMode() {
+    private fun selectTab(index: Int) {
+        selectedTabIndex = index
+        updateTabSelection()
+        webView.loadUrl(tabUrls[index])
+        scheduleHideSystemUi()
+    }
+
+    private fun updateTabSelection() {
+        tabButtons.forEachIndexed { index, button ->
+            button.setBackgroundColor(
+                if (index == selectedTabIndex) {
+                    Color.argb(200, 76, 175, 80)
+                } else {
+                    Color.argb(150, 30, 30, 30)
+                }
+            )
+        }
+    }
+
+    private fun scheduleHideSystemUi() {
+        uiHandler.removeCallbacks(hideUiRunnable)
+        uiHandler.postDelayed(hideUiRunnable, 120)
+    }
+
+    private fun hideSystemUi() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -130,8 +239,17 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun exitImmersiveMode() {
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+    private fun dp(value: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP,
+        value.toFloat(),
+        resources.displayMetrics
+    ).toInt()
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            scheduleHideSystemUi()
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -150,6 +268,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        scheduleHideSystemUi()
     }
 
     override fun onDestroy() {
